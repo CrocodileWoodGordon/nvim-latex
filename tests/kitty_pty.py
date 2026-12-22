@@ -22,7 +22,8 @@ if pid == 0:
     os.environ.pop("TERM_PROGRAM", None)
     os.environ.update(TERM="xterm-kitty", COLORTERM="truecolor")
     os.execlp("nvim", "nvim", "-i", "NONE", "-n", "-u", "tests/minimal.lua",
-              "--cmd", "set termguicolors", "tests/fixtures/math.md")
+              "--cmd", "set termguicolors", "--cmd", "highlight Normal guifg=NONE",
+              "tests/fixtures/math.md")
 
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 1200, 800))
 
@@ -36,7 +37,9 @@ class Terminal:
         self.write(b"\033[?62;c")
 
     def set_dynamic_color(self, code, _):
-        if code == 11:
+        if code == 10:
+            self.write(b"\033]10;rgb:a0a0/a8a8/b7b7\033\\")
+        elif code == 11:
             self.write(b"\033]11;rgb:1111/1111/1111\033\\")
 
     def __getattr__(self, _):
@@ -92,8 +95,8 @@ def check_grid(cursor_on_pair=False):
     expected = 5 if cursor_on_pair else 7
     assert len(images) == expected, f"expected {expected} distinct virtual placements, got {len(images)}"
     heights = sorted(len(lines) for lines in images.values())
-    assert heights[:-2] == ([1, 1, 2] if cursor_on_pair else [1, 1, 1, 1, 2]), heights
-    assert min(heights[-2:]) >= 4, heights
+    assert heights[:-2] == [1] * (expected - 2), heights
+    assert heights[-2:] == [2, 3], heights
     assert "后面仍有中文" in displayed() and "αᵢ²" not in displayed()
 
 
@@ -118,8 +121,18 @@ try:
     os.write(fd, b"\033")
     ready(7, cell)
     check_grid()
+    os.write(fd, b":edit tests/fixtures/typography.md\r")
+    ready(6, cell)
+    row = next(screen.line(r) for r in range(rows) if str(screen.line(r)).startswith("1 "))
+    assert "".join("@" if str(row[c]).startswith(cell) else str(row[c]) for c in range(21)).startswith(
+        "1 @ x @ 11 @@ + @ = @"
+    )
+    digit = screen.grman.image_for_client_id(row.cursor_from(2).fg >> 8)
+    assert b"\xa0\xa8\xb7\xff" in digit["data"]
+    ink = [i // digit["width"] for i, a in enumerate(digit["data"][3::4]) if a >= 64]
+    assert 0.48 <= (max(ink) - min(ink) + 1) / digit["height"] <= 0.58
     os.write(fd, b":RenderMarkdown buf_disable\r")
-    ready(0, "$x^2 + y^2 = z^2$")
+    ready(0, "1 $1$")
     assert cell not in displayed()
     print("Kitty VT parser + Neovim PTY passed (7 PNGs, RGB grid, switches and deletion)")
 finally:

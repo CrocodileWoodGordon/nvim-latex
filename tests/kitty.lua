@@ -174,4 +174,26 @@ for _, result in ipairs({ { code = 0, stdout = "on\n" }, { code = 0, stdout = "a
 end
 k:reset()
 vim.system = system
-print("KGP queries, feature checks, replies, PNG chunks, cleanup and tmux wrapping passed")
+
+-- OSC 10 is optional and scoped to the second probe on the same UI.
+vim.env.TMUX_PANE = nil
+local function color_reply(rgb, chan)
+  api.nvim_exec_autocmds("TermResponse", { data = { chan = chan or 22, sequence = "\27]10;rgb:" .. rgb } })
+end
+assert(not k:ready(true))
+respond(k.query, "OK")
+assert(writes[#writes - 1] == esc .. "Ptmux;\27\27]10;?\27\27\\\27\\")
+color_reply("ffff/ffff/ffff", 41)
+color_reply("12345/00/00")
+assert(not k.foreground)
+color_reply("a0a0/a8a8/b7b7")
+respond(k.query, "OK", ",U=1,e=T")
+assert(k:ready() and k.foreground == 0xa0a8b7)
+k:reset()
+assert(not k.foreground and not k:ready(true))
+respond(k.query, "OK")
+respond(k.query, "OK", ",U=1,e=T")
+color_reply("ff/ff/ff")
+assert(k:ready() and not k.foreground and not k.listener)
+k:reset()
+print("KGP queries, foreground, replies, PNG chunks, cleanup and tmux wrapping passed")

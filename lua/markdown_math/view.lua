@@ -66,15 +66,20 @@ local function table_width(item, source, width)
 end
 
 local function dimensions(pic, block, available, dpi)
+  -- Approximate a terminal cell as 2.1 times taller than wide and round
+  -- to the nearest grid size. Kitty fits the image proportionally.
+  local function columns(rows)
+    return math.max(1, math.floor(2.1 * rows * pic.width / pic.height + 0.5))
+  end
   local rows = 1
   if block then
-    rows = math.min(6, math.max(2, math.ceil(pic.height * 9 / dpi)))
+    rows = math.min(6, math.max(1, math.floor(pic.height * 6 / dpi + 0.5)))
   end
-  local cols = math.max(1, math.ceil(2 * rows * pic.width / pic.height))
+  local cols = columns(rows)
   local limit = math.min(available, 64)
   if cols > limit and rows > 1 then
     rows = math.max(1, math.floor(rows * limit / cols))
-    cols = math.ceil(2 * rows * pic.width / pic.height)
+    cols = columns(rows)
   end
   if cols <= limit then
     return cols, rows
@@ -208,7 +213,7 @@ local function build(view, state, services, info)
       used = fn.strdisplaywidth(item.text)
       if not item.in_table or used <= original then
         kind = "unicode"
-        lines = { { { item.text, "Special" } } }
+        lines = { { { item.text, "Normal" } } }
       else
         failure = "表格空间不足"
       end

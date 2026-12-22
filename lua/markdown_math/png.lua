@@ -1,22 +1,24 @@
-local M = { default_dpi = 288, max_dpi = 432 }
+local M = { default_dpi = 288, max_dpi = 432, default_width_percent = 92 }
 
 local uv = vim.uv or vim.loop
 local max_file = 2 * 1024 * 1024
 local max_width, max_height = 4096, 1024
 local tools = { 'pdflatex', 'pdftocairo', 'prlimit' }
 local template = [[
-\documentclass[border=0.5pt]{standalone}
-\usepackage{amsmath,amssymb,xcolor}
+\documentclass[border={0.25pt 0.5pt 0.25pt 0.5pt}]{standalone}
+\usepackage{amsmath,amssymb,xcolor,graphicx}
 \newsavebox{\markdownmathbox}
 \begin{document}
 %s%%
 \color[HTML]{%s}%%
 \sbox{\markdownmathbox}{$%s %s$}%%
+\ifdim\dimexpr\ht\markdownmathbox+\dp\markdownmathbox\relax=0pt\errmessage{Empty formula}\fi
+\ifdim\ht\markdownmathbox<8.75pt\ht\markdownmathbox=8.75pt\fi
+\ifdim\dp\markdownmathbox<2.75pt\dp\markdownmathbox=2.75pt\fi
 \ifdim\wd\markdownmathbox>%dpt\errmessage{Formula too wide}\fi
 \dimen0=\dimexpr\ht\markdownmathbox+\dp\markdownmathbox\relax
 \ifdim\dimen0>%dpt\errmessage{Formula too tall}\fi
-\ifdim\dimen0=0pt\errmessage{Empty formula}\fi
-\usebox{\markdownmathbox}%%
+\scalebox{%s}[1]{\usebox{\markdownmathbox}}%%
 \end{document}
 ]]
 
@@ -139,7 +141,11 @@ function M.start(tex, block, fg, opts, callback)
     local width = math.min(1500, math.floor(max_width * 72 / dpi) - 1)
     local height = math.min(350, math.floor(max_height * 72 / dpi) - 1)
     local weight = opts.bold == false and '' or '\\boldmath'
-    local body = template:format(weight, fg, block and '\\displaystyle' or '\\textstyle', safe_tex, width, height)
+    -- Minimum ascent and descent give short glyphs a shared baseline and
+    -- a 12.5pt line box including the border. Taller formulas grow naturally.
+    local percent = bounded_number(opts.width_percent, M.default_width_percent, 75, 100)
+    local scale = percent == 100 and '1' or '0.' .. percent
+    local body = template:format(weight, fg, block and '\\displaystyle' or '\\textstyle', safe_tex, width, height, scale)
     local file = uv.fs_open(dir .. '/formula.tex', 'wx', 384)
     local written = file and uv.fs_write(file, body, 0)
     if file then

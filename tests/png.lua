@@ -75,6 +75,9 @@ assert(vim.tbl_contains(tex_job.command, '-no-parse-first-line'))
 local source = table.concat(vim.fn.readfile(tex_job.cwd .. '/formula.tex'), '\n')
 assert(source:find('\\documentclass', 1, true) and source:find('DADADA', 1, true))
 assert(source:find('\\boldmath', 1, true))
+assert(source:find('\\scalebox{0.92}[1]', 1, true))
+assert(source:find('\\ht\\markdownmathbox=8.75pt', 1, true))
+assert(source:find('\\dp\\markdownmathbox=2.75pt', 1, true))
 assert(source:find('>1023pt', 1, true) and source:find('>255pt', 1, true))
 tex_job.callback({ code = 1, signal = 0, stderr = 'private payload' })
 local failure = wait_for_call(failed)
@@ -113,7 +116,7 @@ assert(#jobs == 5 and #timed_out == 1 and #cancelled == 0, 'late results must be
 vim.system, vim.fn.exepath = real_system, real_exepath
 available, reason = png.check()
 if available and vim.fn.executable('kpsewhich') == 1 then
-  for _, package in ipairs({ 'standalone.cls', 'amsmath.sty', 'amssymb.sty', 'xcolor.sty' }) do
+  for _, package in ipairs({ 'standalone.cls', 'amsmath.sty', 'amssymb.sty', 'xcolor.sty', 'graphicx.sty' }) do
     if vim.system({ 'kpsewhich', package }, { timeout = 2000 }):wait().code ~= 0 then
       available, reason = false, '缺少 ' .. package
       break
@@ -134,6 +137,12 @@ if available then
   assert(block.result.width >= low.result.width * 2 - 1)
   local regular = wait_for_call(start(safe, { bold = false }, 'DADADA'))
   assert(regular.result and regular.result.bytes ~= block.result.bytes)
+  local original_width = wait_for_call(start(safe, { width_percent = 100 }, 'DADADA'))
+  assert(original_width.result.height == block.result.height)
+  assert(math.abs(block.result.width / original_width.result.width - 0.92) < 0.015)
+  local digit = wait_for_call(start('1', {}, 'A0A8B7', false)).result
+  local letter = wait_for_call(start('x', {}, 'A0A8B7', false)).result
+  assert(digit.height == letter.height and digit.width < digit.height * 0.6)
   print('real PNG generation passed')
 else
   print('real PNG generation skipped (' .. reason .. ')')

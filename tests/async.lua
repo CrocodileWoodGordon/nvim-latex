@@ -182,4 +182,20 @@ ack()
 expect("image 5")
 toggle("unicode")
 assert(frames[#frames].cmd == "d")
-print("concurrency, deduplication, preferences, retries, stale jobs and cache hits passed")
+
+-- A theme foreground takes precedence. A transparent theme with no OSC 10
+-- response gets a muted fallback, and a theme change cancels stale renders.
+api.nvim_set_hl(0, "Normal", { fg = 0x899bad })
+toggle("image")
+support()
+assert(tasks[11].fg == "899BAD")
+local before_theme = #frames
+api.nvim_set_hl(0, "Normal", {})
+api.nvim_exec_autocmds("ColorScheme", {})
+wait(function() return tasks[11].cancelled and #frames > before_theme and frames[#frames].cmd == "q" end)
+support()
+assert(frames[#frames - 1].data == "\27]10;?\27\\")
+assert(tasks[13].fg == (vim.o.background == "dark" and "ABB2BF" or "424852"))
+toggle("unicode")
+assert(tasks[13].cancelled)
+print("Concurrency, preferences, theme colors, retries, stale jobs and cache hits passed")

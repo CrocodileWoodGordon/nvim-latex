@@ -48,11 +48,12 @@ function Controller:picture(item)
   if not ok then
     return nil, reason
   end
-  ok, reason = self.kitty:ready()
+  ok, reason = self.kitty:ready(self.fg == nil)
   if not ok then
     return nil, reason
   end
-  return self.jobs:get(item.tex, item.block, self.fg)
+  local fg = self.fg or self.kitty.foreground or (vim.o.background == "dark" and 0xabb2bf or 0x424852)
+  return self.jobs:get(item.tex, item.block, ("%06X"):format(fg))
 end
 
 function Controller:drop(win)
@@ -77,8 +78,7 @@ function Controller:refresh(recheck)
     return
   end
   local wanted = {}
-  local fg = api.nvim_get_hl(0, { name = "Normal", link = false }).fg
-  self.fg = ("%06X"):format(fg or (vim.o.background == "dark" and 0xeeeeee or 0x222222))
+  self.fg = self.opts.foreground or api.nvim_get_hl(0, { name = "Normal", link = false }).fg
   for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
     local buf = api.nvim_win_get_buf(win)
     local state = self.buffers[buf]
@@ -291,13 +291,18 @@ function M.integrate(opts, config)
   if not instance then
     local settings = vim.tbl_extend("force", {
       probe_timeout_ms = 1000, timeout_ms = 4000, dpi = png.default_dpi, bold = true,
-      concurrency = 2, cache_size = 256,
+      width_percent = png.default_width_percent, concurrency = 2, cache_size = 256,
     }, config or {})
     local limits = {
       probe_timeout_ms = { 1, 15000 }, timeout_ms = { 1, 15000 }, dpi = { 48, png.max_dpi },
-      concurrency = { 1, 4 }, cache_size = { 1, 256 },
+      width_percent = { 75, 100 }, concurrency = { 1, 4 }, cache_size = { 1, 256 },
     }
     assert(type(settings.bold) == "boolean", "MarkdownMath 参数无效 bold")
+    if settings.foreground ~= nil then
+      assert(type(settings.foreground) == "string" and settings.foreground:match("^#%x%x%x%x%x%x$"),
+        "MarkdownMath 参数 foreground 需要 #RRGGBB")
+      settings.foreground = tonumber(settings.foreground:sub(2), 16)
+    end
     for name, bounds in pairs(limits) do
       local value = settings[name]
       assert(type(value) == "number" and value % 1 == 0 and value >= bounds[1] and value <= bounds[2],

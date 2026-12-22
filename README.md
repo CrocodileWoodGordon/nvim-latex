@@ -96,7 +96,7 @@ nvim -u tests/minimal.lua -i NONE -n tests/fixtures/math.md
 | 位置 | 需要的组件 |
 | --- | --- |
 | 运行 Neovim 的主机，包括 SSH 远端 | Neovim 0.13、render-markdown.nvim。建议有 `markdown` 和 `markdown_inline` 解析器，本机均来自 `$VIMRUNTIME/parser`。Unicode 只用 Lua，不需要 `latex` 解析器、`tree-sitter` CLI、`utftex`、`latex2text` 或 TeX |
-| 同一主机，启用 PNG 时 | Linux 下的 `prlimit`（util-linux）、`pdflatex`（含已生成的格式）、`pdftocairo`（Poppler），以及 `standalone.cls`、`amsmath`、`amssymb`、`xcolor` |
+| 同一主机，启用 PNG 时 | Linux 下的 `prlimit`（util-linux）、`pdflatex`（含已生成的格式）、`pdftocairo`（Poppler），以及 `standalone.cls`、`amsmath`、`amssymb`、`xcolor`、`graphicx` |
 | 眼前的终端 | Unicode 需要相应字体。图片需要单个 TUI、`:set termguicolors?` 显示开启、全链路真彩色，以及能确认 `e=T,U=1` 和 PNG 放置的 Kitty Graphics Protocol 终端。目标版本 Kitty 0.51.1 |
 | 使用 tmux 时 | 需要支持双向查询和真彩色占位符的链路，以及允许透传的 pane。插件只封装透传消息，不更改 tmux 配置 |
 
@@ -104,7 +104,7 @@ nvim -u tests/minimal.lua -i NONE -n tests/fixtures/math.md
 
 ```sh
 command -v prlimit pdflatex pdftocairo
-for name in standalone.cls amsmath.sty amssymb.sty xcolor.sty; do
+for name in standalone.cls amsmath.sty amssymb.sty xcolor.sty graphicx.sty; do
   kpsewhich "$name"
 done
 ```
@@ -113,9 +113,11 @@ done
 - 例如 `\alpha_i^2 \leq \beta` 显示为 `αᵢ² ≤ β`，`\frac{a+b}{c}` 显示为 `(a+b)/c`，`\sqrt{x}` 显示为 `√(x)`。无法完整映射的上下标写成 `^(...)` 或 `_(...)`。
 - 块扫描最多 64 行、4096 字节，转换最多 2048 字节、12 层。矩阵环境、自定义宏、任意 TeX、中文公式体、格式错误或未知命令保留原文。金额采用保守的邻接与空白规则，歧义输入可改用 `\(...\)`。
 - 语法树提供段落和表格单元范围，原文匹配定界符并排除代码、元数据、注释与链接地址。缺解析器时只扫描能确认边界的简单段落，列表、代码混排行等可能保持源码。原插件自身的普通 Markdown 渲染仍依赖它的解析器。
-- 行内图高一格，独立块通常高二至六格，单图宽度最多 64 格。用当前主题 `Normal` 的前景色，表格沿用原插件的列宽。正文水平滚动、diff 视图或原插件关闭时撤下预览。
+- 行内图高一格，独立块根据内容占一至六行，单图宽度最多 64 格。表格沿用原插件的列宽。正文水平滚动、diff 视图或原插件关闭时撤下预览。
 - 同一行可以有多个图片公式。开启自动折行时，行尾放不下的行内图会整体移到下一屏幕行，原文件中没有新增空格或换行。长段落可用 `:setlocal wrap` 开启折行。若单张图片宽于可用行宽或表格列宽，仅该式退回文字。用 `:MarkdownMath status` 可查看当前窗口的数量和原因。
-- Unicode 中的 `∑ᵢ₌₁ⁿ` 由终端字体绘制，`₌` 等上下标字形通常很小。图片模式默认使用加粗数学字体、较窄的透明边距和 288 DPI。若偏好常规笔画，可使用 `require("markdown_math").integrate(opts, { bold = false })`。提高 DPI 会增加传输量，实际可见细节也受终端字号和格数限制。
+- 行内公式使用统一的基线和最小行高，避免数字、字母和运算符单独出现时被放大到整行高度。公式字形默认横向收窄 8%。可打开 [字号对照样例](tests/fixtures/typography.md) 比较 `1 $1$` 和 `x $x$`，两边各占一格。TeX 与终端字体的字形会有差异。
+- 图片优先采用主题 `Normal` 的前景色。若主题未设置该颜色，在 Kitty 图形查询成功后通过 OSC 10 读取终端正文颜色。终端未返回颜色时，深色背景用 `#ABB2BF`，浅色背景用 `#424852`。切换配色方案或执行 `:MarkdownMath image` 会重新判断。Unicode 预览直接沿用 `Normal`。
+- Unicode 中的 `∑ᵢ₌₁ⁿ` 由终端字体绘制，`₌` 等上下标字形通常很小。图片模式保留加粗数学字体和 288 DPI。提高 DPI 会增加传输量，实际可见细节也受终端字号和格数限制。
 
 ## 终端、SSH 与 tmux
 
@@ -155,6 +157,8 @@ tmux display-message -p '#{client_termfeatures}'
 | `timeout_ms` | 4000 | 1–15000，单式生成总时限 |
 | `dpi` | 288 | 48–432，PNG 分辨率 |
 | `bold` | `true` | 图片采用粗体数学字形，设为 `false` 使用常规字重 |
+| `width_percent` | 92 | 75–100 的整数，控制公式图片的横向比例，100 保留 TeX 原始比例 |
+| `foreground` | 自动 | 可用 `"#A0A8B7"` 这样的 `#RRGGBB` 值指定公式图片颜色 |
 | `concurrency` | 2 | 1–4，同时生成的不同公式数 |
 | `cache_size` | 256 | 1–256，常驻缓存的条数。可见图片优先保留，跨窗口同时请求最多 512 个不同的排版结果，重复公式复用同一份 |
 
@@ -162,7 +166,7 @@ tmux display-message -p '#{client_termfeatures}'
 
 - 解析器只接受有限数学语法并从允许的记号重建 TeX，图片模块再验证一次。禁用文档指定的宏包、文件命令、控制序列拼接、原始特殊字符及 `^^` 编码。转换失败时不会把公式交给 TeX。用固定参数数组启动可信的本机程序，公式不进入 shell 或在线服务。
 - 固定模板在私有临时目录排版，清空继承环境并重设 TeX 用户目录，禁用 shell escape、首行格式选择和自动生成字体等操作，限制写路径。`prlimit` 限制 CPU、地址空间 512 MiB、单文件 2 MiB，输出 PNG 最多 4096 × 1024。结束、失败、取消或退出都会清理。安全边界依赖受限语法和可信的系统 TeX 安装，未提供操作系统级文件系统隔离。缺少限制工具时退回文字。
-- 按可见范围处理，缓存键包括重建的公式、行内或独立块、前景色和 DPI。异步回调只更新缓存，写入显示标记前重新核对文档版本、窗口、模式和开关。任务按当前可见窗口合并订阅，过期结果不能重新启用图片。使用独立的窗口命名空间，重用已关闭窗口的槽位。
+- 按可见范围处理，缓存键包括重建的公式、行内或独立块、前景色、字重、横向比例和 DPI。异步回调只更新缓存，写入显示标记前重新核对文档版本、窗口、模式和开关。任务按当前可见窗口合并订阅，过期结果不能重新启用图片。使用独立的窗口命名空间，重用已关闭窗口的槽位。
 - 窗口隔离依赖实验性的 `nvim__ns_set`。为兼容目标锁定版，读取原插件的缓冲区开关和表格宽度接口。升级 Neovim 或原插件后请重新运行测试。
 
 ## 验证

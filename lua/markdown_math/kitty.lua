@@ -69,12 +69,25 @@ function Kitty.new(timeout, changed)
   }, Kitty)
 end
 
-function Kitty:send(payload)
-  local data = esc .. "_G" .. payload .. esc .. "\\"
+function Kitty:write(data)
   if self.tmux then
     data = esc .. "Ptmux;" .. data:gsub(esc, esc .. esc) .. esc .. "\\"
   end
   return pcall(api.nvim_ui_send, data)
+end
+
+function Kitty:send(payload)
+  return self:write(esc .. "_G" .. payload .. esc .. "\\")
+end
+
+-- OSC 10 color components can be 1 to 4 hex digits each.
+local function foreground(sequence)
+  local r, g, b = sequence:match("^\27%]10;rgb:(%x+)/(%x+)/(%x+)$")
+  if not r or #r > 4 or #g > 4 or #b > 4 then return end
+  local function byte(value)
+    return math.floor(tonumber(value, 16) * 255 / (16 ^ #value - 1) + 0.5)
+  end
+  return byte(r) * 65536 + byte(g) * 256 + byte(b)
 end
 
 function Kitty:cancel(id)
@@ -83,6 +96,7 @@ function Kitty:cancel(id)
     return
   end
   self.requests[id] = nil
+  if self.color_query == id then self.color_query = nil end
   if not request.timer:is_closing() then
     request.timer:close()
   end
@@ -108,6 +122,13 @@ function Kitty:listen(id, done)
         local data = ev.data or {}
         if data.chan ~= self.chan or type(data.sequence) ~= "string" then
           return
+        end
+        if self.color_query then
+          local fg = foreground(data.sequence)
+          if fg then
+            self.foreground, self.color_query = fg, nil
+            return
+          end
         end
         local header, status = data.sequence:match("^\27_G([^;]+);([^\27]*)")
         if header then
@@ -151,6 +172,13 @@ function Kitty:probe(feature)
       self.error = "终端未确认 Kitty 虚拟放置支持"
     end
   end)
+  -- A transparent Normal group can inherit the terminal's foreground.
+  -- Ask only after a positive KGP reply. The feature reply closes the
+  -- optional color query so an unsupported OSC never delays rendering.
+  if feature and self.want_foreground then
+    self.color_query = id
+    self:write(esc .. "]10;?" .. esc .. "\\")
+  end
   local data = feature and "e=T,U=1" or "t=d,f=24,s=1,v=1;AAAA"
   if not self:send("a=q,i=" .. id .. "," .. data) then
     self:reply(id, {}, "send")
@@ -198,13 +226,14 @@ function Kitty:status()
   return self.error or (self.query and "Kitty 探测中" or "未探测")
 end
 
-function Kitty:ready()
+function Kitty:ready(want_foreground)
   if not self.needed then
     self.needed = true
     if not self.supported and not self.error and not self.query and not self.check then
       self.chan, self.error = transport()
       self.tmux = vim.env.TMUX ~= nil
       if self.chan then
+        self.want_foreground = want_foreground
         self:check_pane()
       end
     end
@@ -282,6 +311,7 @@ function Kitty:reset()
   end
   self:finish()
   self.chan, self.supported, self.error, self.passthrough = nil, nil, nil, nil
+  self.foreground, self.want_foreground = nil, nil
 end
 
 return Kitty
