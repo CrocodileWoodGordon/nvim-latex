@@ -45,25 +45,21 @@ local function prefix(lines, n)
   return lines
 end
 
--- render-markdown measures a table cell after Tree-sitter conceal (for
--- example the backslashes in \(x\)). Preserve that exact allocation.
+-- Ask the locked renderer how many cells it allocated to this span. In
+-- 8.13 the measurement can differ from the highlighter's conceal offsets.
 local function table_width(item, source, width)
-  local ns = api.nvim_get_namespaces()["nvim.treesitter.highlighter.conceal"]
-  if not ns or not vim.treesitter.highlighter.active[api.nvim_get_current_buf()] then
-    return width
-  end
-  local last = item.col
-  local marks = api.nvim_buf_get_extmarks(0, ns, { item.row, item.col },
-    { item.row, item.end_col - 1 }, { details = true })
-  for _, mark in ipairs(marks) do
-    local opts = mark[4]
-    if opts.conceal and opts.end_row == item.row then
-      local from, to = math.max(mark[3], last), math.min(opts.end_col, item.end_col)
-      if to > from then
-        width = width - fn.strdisplaywidth(source:sub(from + 1, to))
-        if vim.wo.conceallevel == 2 then width = width + fn.strdisplaywidth(opts.conceal) end
-        last = to
-      end
+  local manager = package.loaded["render-markdown.request.context"]
+  if manager and manager.get then
+    local ok, cells = pcall(function()
+      local context = manager.get(api.nvim_get_current_buf())
+      return context:width({
+        text = source:sub(item.col + 1, item.end_col),
+        start_row = item.row, start_col = item.col,
+        end_row = item.end_row, end_col = item.end_col,
+      })
+    end)
+    if ok and type(cells) == "number" and cells >= 0 then
+      return cells
     end
   end
   return width
@@ -147,6 +143,7 @@ local function build(view, state, services)
   local preview, preview_row, preview_opts
   local source, row, byte, column
   local top, bottom = info.topline - 1, info.botline - 1
+  if cursor == bottom + 1 then bottom = cursor end
   if view.items_tick ~= state.tick or top < view.first or bottom > view.last then
     local margin = math.max(64, info.height)
     view.first, view.last = math.max(0, top - margin), bottom + margin
@@ -247,17 +244,16 @@ function View:update(state, services)
   api.nvim_win_call(self.win, function()
     plan, counts, reason, pending = build(self, state, services)
   end)
-  if self.tick ~= state.tick or not vim.deep_equal(plan, self.plan) then
+  local changed = self.tick ~= state.tick or not vim.deep_equal(plan, self.plan)
+  if changed then
     api.nvim_buf_clear_namespace(self.buf, self.ns, 0, -1)
     for _, mark in ipairs(plan) do
       api.nvim_buf_set_extmark(self.buf, self.ns, mark[1], mark[2], mark[3])
     end
     self.tick, self.plan = state.tick, plan
-    -- Inline conceal and virtual lines can themselves change the visible
-    -- bottom line. Recheck after Nvim has recomputed the window layout.
-    services:request()
   end
   self.counts, self.reason, self.pending = counts, reason, pending
+  return changed
 end
 
 return View

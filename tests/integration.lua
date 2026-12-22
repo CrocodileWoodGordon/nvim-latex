@@ -252,6 +252,43 @@ vim.cmd.buffer(buf)
 vim.wait(200)
 check("偏好 unicode", status())
 check("unicode 7", status())
+edit("tests/fixtures/edges.md")
+local edges = screen()
+check([[\input{not-a-package}]], edges)
+check("\\[\n", edges)
+check([[$\unknown{x}$ 与 √(x)]], edges)
+check("$nested_code$", edges)
+local table_width, row_count = nil, 0
+for row in edges:gmatch("[^\n]+") do
+  if vim.startswith(row, "│") then
+    row_count = row_count + 1
+    table_width = table_width or vim.fn.strdisplaywidth(row)
+    assert(table_width == vim.fn.strdisplaywidth(row), row)
+  end
+end
+assert(row_count == 3)
+
+-- Change the viewport repeatedly and scroll back past fenced code.
+local long = { "$x_1$", "", "~~~markdown" }
+for _ = 1, 200 do long[#long + 1] = "$ignore$" end
+vim.list_extend(long, { "~~~", "", "end $x^2$" })
+local scrolling = dir .. "/scroll.md"
+vim.fn.writefile(long, scrolling)
+edit(scrolling)
+for _ = 1, 3 do
+  moved(#long)
+  vim.cmd("normal! zb")
+  api.nvim_exec_autocmds("WinScrolled", {})
+  vim.wait(80)
+  check("x²", screen())
+  check("unicode 1", status())
+  moved(1)
+  vim.cmd("normal! zt")
+  api.nvim_exec_autocmds("WinScrolled", {})
+  vim.wait(80)
+  check("x₁", screen())
+  check("unicode 1", status())
+end
 vim.cmd("silent! %bwipeout!")
 vim.fn.delete(dir, "rf")
 print("Markdown regression, modes, command, splits, edits and byte preservation passed")

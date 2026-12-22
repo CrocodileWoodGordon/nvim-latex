@@ -217,9 +217,11 @@ local function prepare(region, inline, buf)
   end
   -- A dollar span can hide a code span, link or comment from the inline grammar.
   -- Reparse with neutral bytes so Markdown exclusions keep their source columns.
-  local ok, parser = pcall(vim.treesitter.get_string_parser, table.concat(content, "\n"), "markdown_inline")
-  local trees = ok and parser:parse(true)
-  if trees and trees[1] then
+  local ok, trees = pcall(function()
+    local parser = vim.treesitter.get_string_parser(table.concat(content, "\n"), "markdown_inline")
+    return parser and parser:parse(true)
+  end)
+  if ok and trees and trees[1] then
     inline_masks(slices, trees[1]:root(), buf, true)
     return true
   end

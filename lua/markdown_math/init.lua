@@ -29,7 +29,7 @@ local function normal()
   return mode == "n" or mode == "c"
 end
 
-function Controller:request()
+function Controller:request(recheck)
   if self.closed or self.scheduled then
     return
   end
@@ -37,7 +37,7 @@ function Controller:request()
   vim.schedule(function()
     self.scheduled = false
     if not self.closed then
-      self:refresh()
+      self:refresh(recheck)
     end
   end)
 end
@@ -70,7 +70,7 @@ function Controller:clear()
   self.jobs:finish()
 end
 
-function Controller:refresh()
+function Controller:refresh(recheck)
   if not normal() or self.suspended then
     self:clear()
     return
@@ -91,7 +91,12 @@ function Controller:refresh()
       end
       local view = self.views[win] or View.new(win, buf)
       self.views[win], wanted[win] = view, true
-      view:update(state, self)
+      local changed = view:update(state, self)
+      if changed and not recheck then
+        -- Conceal and virtual lines can change the bottom of the viewport.
+        -- Re-evaluate once, never spin if a partially visible line moves.
+        self:request(true)
+      end
       if state.manual and view.reason and win == api.nvim_get_current_win() then
         state.manual = nil
         vim.notify("MarkdownMath · " .. view.reason .. "。检查链路和依赖后用 :MarkdownMath image 重试",

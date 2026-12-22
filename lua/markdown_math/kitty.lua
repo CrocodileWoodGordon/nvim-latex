@@ -46,7 +46,7 @@ local function transport()
     return nil, "多个 UI 无法隔离图片"
   end
   local ui = uis[1]
-  if not ui or not ui.stdout_tty or not api.nvim_ui_send then
+  if not ui or not ui.stdout_tty or ui.stdin_tty == false or not api.nvim_ui_send then
     return nil, "无可用 TUI"
   end
   local term = vim.env.TERM or ""
@@ -118,7 +118,9 @@ function Kitty:listen(id, done)
               fields[key] = value
             end
           end
-          self:reply(tonumber(fields.i), fields, status)
+          if fields.i and fields.i:match("^%d+$") then
+            self:reply(tonumber(fields.i), fields, status)
+          end
         end
       end,
     })
