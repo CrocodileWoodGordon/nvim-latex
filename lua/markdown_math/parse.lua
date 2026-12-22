@@ -47,9 +47,9 @@ local function key(row, col, end_row, end_col)
   return table.concat({ row, col, end_row, end_col }, ",")
 end
 
-local function tree_regions(buf, lines)
+local function tree_regions(buf, lines, first, last)
   local parser = vim.treesitter.get_parser(buf, "markdown")
-  local trees = parser and parser:parse(true)
+  local trees = parser and parser:parse(first and { first, last + 1 } or true)
   if not trees or #trees == 0 then
     return nil
   end
@@ -62,8 +62,19 @@ local function tree_regions(buf, lines)
     elseif kind ~= "ERROR" and kind ~= "fenced_code_block" and kind ~= "indented_code_block"
       and kind ~= "html_block" and kind ~= "link_reference_definition"
     then
-      for i = 0, node:named_child_count() - 1 do
-        visit(node:named_child(i))
+      local start, count = 0, node:named_child_count()
+      if first then
+        local stop = count
+        while start < stop do
+          local mid = math.floor((start + stop) / 2)
+          local _, _, end_row = node:named_child(mid):range()
+          if end_row < first then start = mid + 1 else stop = mid end
+        end
+      end
+      for i = start, count - 1 do
+        local child = node:named_child(i)
+        if last and child:start() > last then break end
+        visit(child)
       end
     end
   end
@@ -315,7 +326,7 @@ local function blocks(region, result)
   end
   for i, slice in ipairs(region.slices) do
     local text = slice.text
-    local first, ending = text:find("%S"), text:match(".*()%S")
+    local first, ending = text:find("%S"), text:match("^.*()%S")
     if #slice.masks > 0 or not first then
       pending = nil
     else
@@ -420,21 +431,24 @@ local function scan_inline(result, slice, start, after, in_table)
   end
 end
 
-function M.scan(buf)
+function M.scan(buf, first, last)
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local candidate = false
   for _, line in ipairs(lines) do
-    if line:find("$", 1, true) or line:find("\\(", 1, true) or line:find("\\[", 1, true) then
-      candidate = true
-      break
+    if first and line:find("<!--", 1, true) then
+      -- An inline HTML comment can continue across Markdown paragraphs.
+      -- Include the earlier syntax to distinguish comment openers in code.
+      first, last = nil, nil
     end
+    candidate = candidate or line:find("$", 1, true) or line:find("\\(", 1, true) or line:find("\\[", 1, true)
+    if candidate and not first then break end
   end
   if not candidate then
     return {}
   end
 
   local metadata = metadata_end(lines)
-  local ok, regions, inline = pcall(tree_regions, buf, lines)
+  local ok, regions, inline = pcall(tree_regions, buf, lines, first, last)
   if not ok or not regions then
     regions, inline = fallback_regions(lines, metadata)
   end

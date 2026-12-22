@@ -213,7 +213,7 @@ function Parser:macro(name, depth)
     local denominator = numerator and self:argument(depth)
     if denominator then
       return item(grouped(numerator) .. "/" .. grouped(denominator),
-        tex .. "{" .. numerator.tex .. "}{" .. denominator.tex .. "}", nil, false)
+        tex .. "{" .. numerator.tex .. "}{" .. denominator.tex .. "}", "fraction", false)
     end
   elseif name == "sqrt" then
     self:skip_space()
@@ -361,7 +361,15 @@ local function render(nodes)
       then
         unicode[#unicode + 1] = " "
       end
-      unicode[#unicode + 1] = node.unicode
+      -- A horizontal fraction bar encodes grouping which "/" alone loses
+      -- beside multiplication or division. Preserve grouped operands too.
+      local next_node = nodes[i + 1]
+      local left = previous and previous ~= "relation" and previous ~= "open"
+        and previous ~= "punctuation" and previous ~= "operator"
+      local right = next_node and next_node.kind ~= "relation" and next_node.kind ~= "close"
+        and next_node.kind ~= "punctuation" and next_node.kind ~= "operator"
+      local composite = node.group_tex or kind == "fraction"
+      unicode[#unicode + 1] = composite and (left or right) and grouped(node) or node.unicode
       previous, space_after = kind or "atom", spaced
       significant = significant + 1
       simple = node.simple
