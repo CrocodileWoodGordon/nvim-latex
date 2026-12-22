@@ -27,7 +27,7 @@ end
 -- Each pass collects the union of all visible views' subscriptions. A fresh
 -- job object is a generation token even when the same key is requested again.
 function Jobs:get(tex, block, fg)
-  local key = self.opts.dpi .. fg .. (block and "B" or "I") .. tex
+  local key = self.opts.dpi .. (self.opts.bold and "b" or "n") .. fg .. (block and "B" or "I") .. tex
   if not self.wanted[key] then
     if #self.queue >= self.opts.cache_size then
       return nil, "当前视口公式过多"

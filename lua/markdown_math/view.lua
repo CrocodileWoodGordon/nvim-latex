@@ -65,11 +65,18 @@ local function table_width(item, source, width)
   return width
 end
 
-local function dimensions(pic, block, available, dpi)
-  local rows = block and math.min(4, math.max(2, math.ceil(pic.height * 6 / dpi))) or 1
+local function dimensions(pic, block, preview, available, dpi)
+  -- Extra source pixels sharpen edges, but tiny limits also need more
+  -- display cells. Only previews and standalone blocks own whole rows.
+  local rows = 1
+  if block then
+    rows = math.min(6, math.max(2, math.ceil(pic.height * 9 / dpi)))
+  elseif preview then
+    rows = 2
+  end
   local cols = math.max(1, math.ceil(2 * rows * pic.width / pic.height))
   local limit = math.min(available, 64)
-  if cols > limit and block then
+  if cols > limit and rows > 1 then
     rows = math.max(1, math.floor(rows * limit / cols))
     cols = math.ceil(2 * rows * pic.width / pic.height)
   end
@@ -177,7 +184,7 @@ local function build(view, state, services)
       local pic
       pic, failure = services:picture(item)
       if pic then
-        local cols, rows = dimensions(pic, item.block, available, services.opts.dpi)
+        local cols, rows = dimensions(pic, item.block, show_source, available, services.opts.dpi)
         if cols then
           lines, failure = services.kitty:place(pic, cols, rows)
           if lines then

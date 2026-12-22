@@ -121,7 +121,7 @@ assert(vim.wait(300, function() return not k.listener end))
 respond(image, "OK")
 assert(not k:place(pic, 9, 3))
 k:reset()
-vim.env.TMUX = "mock"
+vim.env.TMUX, vim.env.TMUX_PANE = "mock", nil
 local start_tmux = #writes
 success()
 pic, image = picture()
@@ -136,4 +136,42 @@ assert(vim.wait(300, function() return k.error ~= nil end))
 assert(k.error:find("tmux"))
 k:reset()
 assert(not next(k.images) and not next(k.slots) and not k.listener)
+
+-- Read only this pane's inherited setting. No tmux server is contacted.
+local system = vim.system
+local pending
+vim.env.TMUX_PANE = "%37"
+vim.system = function(cmd, opts, done)
+  assert(vim.deep_equal(cmd, { "tmux", "show-options", "-Apv", "-t", "%37", "allow-passthrough" }))
+  assert(opts.timeout > 0 and opts.stderr == false)
+  pending = { done = done, kill = function(self) self.killed = true end }
+  return pending
+end
+local start_writes = #writes
+assert(not k:ready() and k.check)
+k:finish()
+pending.done({ code = 0, stdout = "off\n" })
+assert(vim.wait(300, function() return k.error ~= nil end))
+assert(k:status():find("allow-passthrough=off", 1, true) and #writes == start_writes)
+assert(not k:ready() and not k.check and not k.query)
+k:reset()
+assert(not k:ready() and k.check)
+k:finish()
+k:finish()
+assert(pending.killed)
+pending.done({ code = 0, stdout = "on\n" })
+vim.wait(15)
+assert(not k.query and #writes == start_writes)
+for _, result in ipairs({ { code = 0, stdout = "on\n" }, { code = 0, stdout = "all\n" }, { code = 1 } }) do
+  k:reset()
+  assert(not k:ready() and k.check)
+  pending.done(result)
+  assert(vim.wait(300, function() return k.query ~= nil end))
+  assert(not k.supported)
+  respond(k.query, "OK")
+  respond(k.query, "OK", ",U=1,e=T")
+  assert(k:ready())
+end
+k:reset()
+vim.system = system
 print("KGP queries, feature checks, replies, PNG chunks, cleanup and tmux wrapping passed")

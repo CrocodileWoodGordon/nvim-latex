@@ -2,6 +2,7 @@ local api = vim.api
 local View = require("markdown_math.view")
 local Jobs = require("markdown_math.jobs")
 local Kitty = require("markdown_math.kitty")
+local png = require("markdown_math.png")
 
 local M = {}
 local Controller = {}
@@ -284,12 +285,14 @@ function M.integrate(opts, config)
   assert(api.nvim__ns_set and vim.fn.has("nvim-0.13") == 1, "MarkdownMath 需要 Neovim 0.13")
   if not instance then
     local settings = vim.tbl_extend("force", {
-      probe_timeout_ms = 1000, timeout_ms = 4000, dpi = 144, concurrency = 2, cache_size = 96,
+      probe_timeout_ms = 1000, timeout_ms = 4000, dpi = png.default_dpi, bold = true,
+      concurrency = 2, cache_size = 96,
     }, config or {})
     local limits = {
-      probe_timeout_ms = { 1, 15000 }, timeout_ms = { 1, 15000 }, dpi = { 48, 192 },
+      probe_timeout_ms = { 1, 15000 }, timeout_ms = { 1, 15000 }, dpi = { 48, png.max_dpi },
       concurrency = { 1, 4 }, cache_size = { 1, 256 },
     }
+    assert(type(settings.bold) == "boolean", "MarkdownMath 参数无效 bold")
     for name, bounds in pairs(limits) do
       local value = settings[name]
       assert(type(value) == "number" and value % 1 == 0 and value >= bounds[1] and value <= bounds[2],

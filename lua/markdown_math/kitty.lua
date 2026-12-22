@@ -137,9 +137,11 @@ function Kitty:probe(feature)
   self:listen(id, function(fields, status)
     self.query = nil
     if status ~= "OK" then
-      self.error = status == "timeout" and "Kitty 查询超时" or "Kitty 拒绝查询"
+      local stage = feature and "Kitty 虚拟放置查询" or "Kitty 查询"
+      self.error = stage .. (status == "timeout" and "超时" or "被拒绝")
       if self.tmux then
-        self.error = self.error .. "，检查 tmux 透传和回包"
+        self.error = self.error .. (self.passthrough and "，tmux 透传已开，请检查回包或嵌套会话"
+          or "，请在当前窗格检查 tmux show-options -Apv allow-passthrough")
       end
     elseif not feature then
       self:probe(true)
@@ -155,7 +157,41 @@ function Kitty:probe(feature)
   end
 end
 
+-- The effective option may be overridden for just this pane. Only a
+-- definite "off" short-circuits the protocol query. A positive option
+-- alone says nothing about the terminal or the return path.
+function Kitty:check_pane()
+  local pane = vim.env.TMUX_PANE
+  if not self.tmux or not pane or not pane:match("^%%%d+$") or not vim.system then
+    return self:probe(false)
+  end
+  local check = {}
+  self.check = check
+  local command = { "tmux", "show-options", "-Apv", "-t", pane, "allow-passthrough" }
+  local ok, process = pcall(vim.system, command, {
+    text = true, stderr = false, timeout = math.min(self.timeout, 500),
+  }, vim.schedule_wrap(function(result)
+    if self.check ~= check then return end
+    self.check = nil
+    local value = result.code == 0 and vim.trim(result.stdout or "") or ""
+    if value == "off" then
+      self.error = "tmux 当前窗格 allow-passthrough=off，已阻止图片透传"
+    else
+      self.passthrough = value == "on" or value == "all"
+      self:probe(false)
+    end
+    self.changed()
+  end))
+  if ok then
+    check.process = process
+  else
+    self.check = nil
+    self:probe(false)
+  end
+end
+
 function Kitty:status()
+  if self.check then return "正在检查 tmux 透传" end
   if self.supported then
     return self.tmux and "Kitty 可用 (tmux)" or "Kitty 可用"
   end
@@ -165,11 +201,11 @@ end
 function Kitty:ready()
   if not self.needed then
     self.needed = true
-    if not self.supported and not self.error and not self.query then
+    if not self.supported and not self.error and not self.query and not self.check then
       self.chan, self.error = transport()
       self.tmux = vim.env.TMUX ~= nil
       if self.chan then
-        self:probe(false)
+        self:check_pane()
       end
     end
   end
@@ -217,6 +253,11 @@ end
 -- The controller visits every visible window before sweeping. A split can
 -- stop displaying an image without deleting a sibling's virtual placement.
 function Kitty:finish()
+  if not self.needed and self.check then
+    local process = self.check.process
+    self.check = nil
+    if process then pcall(process.kill, process, 9) end
+  end
   if not self.needed and self.query then
     self:cancel(self.query)
     self.query = nil
@@ -240,7 +281,7 @@ function Kitty:reset()
     entry.used = false
   end
   self:finish()
-  self.chan, self.supported, self.error = nil, nil, nil
+  self.chan, self.supported, self.error, self.passthrough = nil, nil, nil, nil
 end
 
 return Kitty

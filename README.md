@@ -99,7 +99,8 @@ done
 - 例如 `\alpha_i^2 \leq \beta` 显示为 `αᵢ² ≤ β`，`\frac{a+b}{c}` 显示为 `(a+b)/c`，`\sqrt{x}` 显示为 `√(x)`。无法完整映射的上下标写成 `^(...)` 或 `_(...)`。
 - 块扫描最多 64 行、4096 字节，转换最多 2048 字节、12 层。矩阵环境、自定义宏、任意 TeX、中文公式体、格式错误或未知命令保留原文。金额采用保守的邻接与空白规则，歧义输入可改用 `\(...\)`。
 - 语法树提供段落和表格单元范围，原文匹配定界符并排除代码、元数据、注释与链接地址。缺解析器时只扫描能确认边界的简单段落，列表、代码混排行等可能保持源码。原插件自身的普通 Markdown 渲染仍依赖它的解析器。
-- 行内图高一格，独立块通常高二至四格，宽度最多 64 格。用当前主题 `Normal` 的前景色，表格沿用原插件的列宽。窄窗口、折行边界、过宽的式子可能改用文字。正文水平滚动、diff 视图或原插件关闭时撤下预览。复杂引用缩进和极窄分屏建议切到 Unicode。
+- 行内图高一格，光标移到该行时可在相邻虚拟行放大到两格。独立块通常高二至六格，宽度最多 64 格。用当前主题 `Normal` 的前景色，表格沿用原插件的列宽。窄窗口、折行边界、过宽的式子可能缩小或改用文字。正文水平滚动、diff 视图或原插件关闭时撤下预览。复杂引用缩进和极窄分屏建议切到 Unicode。
+- Unicode 中的 `∑ᵢ₌₁ⁿ` 由终端字体绘制，`₌` 等上下标字形通常很小。图片模式默认使用加粗数学字体、较窄的透明边距和 288 DPI。若偏好常规笔画，可使用 `require("markdown_math").integrate(opts, { bold = false })`。提高 DPI 会增加传输量，实际可见细节也受终端字号和格数限制。
 
 ## 终端、SSH 与 tmux
 
@@ -107,20 +108,38 @@ done
 
 本实现通过 `nvim_ui_send` 和 `TermResponse` 异步收发，按通道和唯一 ID 过滤回包。先发送带有效一像素数据的 `a=q`，再确认虚拟放置，最后用 `a=T,t=d,f=100,U=1` 分块传送 PNG。每张图收到 `OK` 后才用带颜色的网格占位符替换文字，释放时只删除自己的 ID。采用[协议的虚拟放置和特性查询](https://sw.kovidgoyal.net/kitty/graphics-protocol/)是为了跟随 Neovim 的网格、滚动和浮窗，并获得放置确认。Neovim 0.13 的 [vim.ui.img 默认实现](https://github.com/neovim/neovim/blob/v0.13.0/runtime/lua/vim/ui/img/_kitty.lua)使用绝对坐标并抑制普通发送回执，无法直接满足这些要求。
 
-只支持 Sixel、iTerm2 或旧版 KGP、不能确认虚拟放置、没有可用 TUI、多 UI、超时或回包异常时显示 Unicode。tmux 中使用 [DCS 透传](https://man.archlinux.org/man/tmux.1.en#allow-passthrough)。先在 tmux 外试同一文档，再在目标 pane 执行下面的只读检查。
+只支持 Sixel、iTerm2 或旧版 KGP、不能确认虚拟放置、没有可用 TUI、多 UI、超时或回包异常时显示 Unicode。
+
+### Kitty 直连正常，tmux 内超时
+
+tmux 中使用 [DCS 透传](https://man.archlinux.org/man/tmux.1.en#allow-passthrough)。插件会异步读取当前窗格继承后的设置。确认是 `off` 时直接显示 Unicode 并在状态中说明原因。查不到设置时仍会进行协议探测。可在出现问题的窗格中运行以下只读检查。
 
 ```sh
-tmux show-options -pv allow-passthrough
+tmux show-options -Apv allow-passthrough
 tmux display-message -p '#{client_termfeatures}'
 ```
 
-若继承设置看不到值，可用 `tmux show-options -Apv allow-passthrough`。透传应由用户在可信会话中配置为 `on`，还要确保真彩色及回包能穿过每一层复用器。仅放通发送方向仍可能超时。重连、更换终端或修好依赖后运行 `:MarkdownMath image`。SSH 往返较慢时，可在 `integrate(opts, {...})` 的第二个参数中调整下列整数。
+透传允许窗格内的程序向外层终端发送控制序列。请只在可信环境启用。`on` 仅允许可见窗格透传，不需要 `all`。按需要选择作用范围，插件不会替你执行这些修改。
+
+| 目标 | 操作 |
+| --- | --- |
+| 临时开启当前窗格 | 在该窗格的 shell 运行 `tmux set-option -p -t "$TMUX_PANE" allow-passthrough on` |
+| 新建会话，仅开启首个窗口及其分屏 | 在 tmux 外运行 `tmux new-session -s math \; set-option -w -t math: allow-passthrough on` |
+| 当前服务的所有窗口默认开启 | 运行 `tmux set-option -gw allow-passthrough on` |
+| 此后启动 tmux 时默认开启 | 在运行 tmux 的主机的 `~/.tmux.conf` 中加入 `set -gw allow-passthrough on`。已启动的服务可再执行上一行命令使其立即生效 |
+
+根据 [tmux 的选项继承规则](https://man.archlinux.org/man/tmux.1.en#OPTIONS)，窗格和窗口的显式设置优先于全局默认值。要让当前窗格恢复继承，在该窗格运行 `tmux set-option -pu -t "$TMUX_PANE" allow-passthrough`。若透传已开仍然超时，请检查回包和真彩色能否经过每一层复用器。更改设置、重连或修好依赖后在 Neovim 运行 `:MarkdownMath image`。
+
+### 插件参数
+
+在 `integrate(opts, {...})` 的第二个参数中调整。SSH 往返较慢时可适当调大 `probe_timeout_ms`。
 
 | 参数 | 默认 | 范围与含义 |
 | --- | --- | --- |
 | `probe_timeout_ms` | 1000 | 1–15000，每次终端查询或放置确认的超时毫秒数 |
 | `timeout_ms` | 4000 | 1–15000，单式生成总时限 |
-| `dpi` | 144 | 48–192，PNG 分辨率 |
+| `dpi` | 288 | 48–432，PNG 分辨率 |
+| `bold` | `true` | 图片采用粗体数学字形，设为 `false` 使用常规字重 |
 | `concurrency` | 2 | 1–4，同时生成的不同公式数 |
 | `cache_size` | 96 | 1–256，内存缓存条数和单轮不同图片数的上限 |
 

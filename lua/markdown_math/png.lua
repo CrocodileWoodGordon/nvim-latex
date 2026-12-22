@@ -1,19 +1,20 @@
-local M = {}
+local M = { default_dpi = 288, max_dpi = 432 }
 
 local uv = vim.uv or vim.loop
 local max_file = 2 * 1024 * 1024
 local max_width, max_height = 4096, 1024
 local tools = { 'pdflatex', 'pdftocairo', 'prlimit' }
 local template = [[
-\documentclass[border=1pt]{standalone}
+\documentclass[border=0.5pt]{standalone}
 \usepackage{amsmath,amssymb,xcolor}
 \newsavebox{\markdownmathbox}
 \begin{document}
+%s%%
 \color[HTML]{%s}%%
 \sbox{\markdownmathbox}{$%s %s$}%%
-\ifdim\wd\markdownmathbox>1500pt\errmessage{Formula too wide}\fi
+\ifdim\wd\markdownmathbox>%dpt\errmessage{Formula too wide}\fi
 \dimen0=\dimexpr\ht\markdownmathbox+\dp\markdownmathbox\relax
-\ifdim\dimen0>350pt\errmessage{Formula too tall}\fi
+\ifdim\dimen0>%dpt\errmessage{Formula too tall}\fi
 \ifdim\dimen0=0pt\errmessage{Empty formula}\fi
 \usebox{\markdownmathbox}%%
 \end{document}
@@ -133,7 +134,12 @@ function M.start(tex, block, fg, opts, callback)
       finish(nil, '无法创建私有图片工作目录')
       return
     end
-    local body = template:format(fg, block and '\\displaystyle' or '\\textstyle', safe_tex)
+    local dpi = bounded_number(opts.dpi, M.default_dpi, 48, M.max_dpi)
+    -- Bound the raster *before* invoking Poppler, including both borders.
+    local width = math.min(1500, math.floor(max_width * 72 / dpi) - 1)
+    local height = math.min(350, math.floor(max_height * 72 / dpi) - 1)
+    local weight = opts.bold == false and '' or '\\boldmath'
+    local body = template:format(weight, fg, block and '\\displaystyle' or '\\textstyle', safe_tex, width, height)
     local file = uv.fs_open(dir .. '/formula.tex', 'wx', 384)
     local written = file and uv.fs_write(file, body, 0)
     if file then
@@ -144,7 +150,6 @@ function M.start(tex, block, fg, opts, callback)
       return
     end
 
-    local dpi = bounded_number(opts.dpi, 144, 48, 192)
     local timeout = bounded_number(opts.timeout_ms, 4000, 1, 15000)
     local settings = {
       cwd = dir,

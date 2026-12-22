@@ -75,9 +75,9 @@ def ready(count, fragment):
     raise AssertionError(f"expected {count} images, got {screen.grman.image_count}")
 
 
-def check_grid():
+def check_grid(preview=False):
     screen.update_only_line_graphics_data()
-    images = set()
+    images = {}
     for r in range(rows):
         line = screen.line(r)
         for col in range(cols):
@@ -88,12 +88,21 @@ def check_grid():
                 info = screen.grman.image_for_client_id(image_id)
                 assert info and info["refs.count"] > 0 and info["root_frame_data_loaded"]
                 assert info["width"] > 0 and info["height"] > 0
-                images.add(image_id)
+                images.setdefault(image_id, set()).add(r)
     assert len(images) == 7, f"expected 7 distinct virtual placements, got {len(images)}"
+    heights = sorted(len(lines) for lines in images.values())
+    assert heights[:5] == ([1, 1, 2, 2, 2] if preview else [1, 1, 1, 1, 2]), heights
+    assert min(heights[5:]) >= 4, heights
     assert "后面仍有中文" in displayed() and "αᵢ²" not in displayed()
 
 
 try:
+    ready(7, cell)
+    check_grid()
+    os.write(fd, b"3G")
+    ready(7, "$x^2 + y^2 = z^2$")
+    check_grid(preview=True)
+    os.write(fd, b"gg")
     ready(7, cell)
     check_grid()
     os.write(fd, b":MarkdownMath unicode\r")
