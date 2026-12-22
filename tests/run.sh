@@ -16,7 +16,7 @@ export RENDER_MARKDOWN_DIR
 export XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"
 export XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
 unset MATH_BASELINE MATH_COMPARE
-for test in math parse png kitty; do
+for test in math parse png kitty dense; do
   nvim --headless -u NONE -i NONE -n --cmd 'set rtp^=.' -l "tests/$test.lua"
 done
 MATH_BASELINE="$work/original" nvim --headless -u tests/minimal.lua -i NONE -n -l tests/integration.lua

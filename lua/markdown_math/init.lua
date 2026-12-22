@@ -102,7 +102,7 @@ function Controller:refresh(recheck)
         state.manual = nil
         vim.notify("MarkdownMath · " .. view.reason .. "。检查链路和依赖后用 :MarkdownMath image 重试",
           vim.log.levels.WARN)
-      elseif not view.pending and view.counts.image > 0 then
+      elseif not view.pending and (view.counts.image > 0 or view.counts.cursor > 0) then
         state.manual = nil
       end
     end
@@ -138,6 +138,9 @@ function Controller:status(state)
   }
   if reason and reason ~= self.kitty.error and reason ~= jobs.reason then
     parts[#parts + 1] = reason
+  end
+  if view and view.buf == state.buf and view.counts.cursor > 0 then
+    parts[#parts + 1] = "光标所在行或公式块显示源码"
   end
   return table.concat(parts, " · ")
 end
@@ -233,6 +236,8 @@ function Controller:watch()
   end
   on({ "FileType", "BufWinEnter" }, check_filetype)
   on("OptionSet", check_filetype, "buftype")
+  on("OptionSet", function() self:request() end,
+    { "wrap", "linebreak", "showbreak", "breakindent", "breakindentopt" })
   on("ModeChanged", function()
     if normal() then
       self:request()
@@ -286,7 +291,7 @@ function M.integrate(opts, config)
   if not instance then
     local settings = vim.tbl_extend("force", {
       probe_timeout_ms = 1000, timeout_ms = 4000, dpi = png.default_dpi, bold = true,
-      concurrency = 2, cache_size = 96,
+      concurrency = 2, cache_size = 256,
     }, config or {})
     local limits = {
       probe_timeout_ms = { 1, 15000 }, timeout_ms = { 1, 15000 }, dpi = { 48, png.max_dpi },

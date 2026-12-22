@@ -13,14 +13,14 @@ local symbols = {
   forall = "∀", exists = "∃", nexists = "∄", neg = "¬", lnot = "¬", aleph = "ℵ",
   hbar = "ℏ", ell = "ℓ", prime = "′", angle = "∠", triangle = "△",
   Re = "ℜ", Im = "ℑ", perp = "⊥", top = "⊤", bot = "⊥",
-  dots = "…", ldots = "…", cdots = "⋯", vdots = "⋮", ddots = "⋱",
+  dots = "…", ldots = "…", cdots = "⋯", vdots = "⋮", ddots = "⋱", blacksquare = "■",
 }
 
 local operators = {
   pm = "±", mp = "∓", times = "×", cdot = "⋅", div = "÷", ast = "∗",
   circ = "∘", bullet = "∙", star = "⋆", oplus = "⊕", otimes = "⊗",
   cup = "∪", cap = "∩", setminus = "∖", land = "∧", wedge = "∧",
-  lor = "∨", vee = "∨",
+  lor = "∨", vee = "∨", bmod = "mod",
 }
 
 local relations = {
@@ -42,7 +42,7 @@ local functions = {
   sin = true, cos = true, tan = true, cot = true, sec = true, csc = true,
   arcsin = true, arccos = true, arctan = true, sinh = true, cosh = true, tanh = true,
   exp = true, log = true, ln = true, lim = true, limsup = "lim sup", liminf = "lim inf",
-  sup = true, inf = true, min = true, max = true, gcd = true, det = true,
+  sup = true, inf = true, min = true, max = true, gcd = true, det = true, deg = true,
   sum = "∑", prod = "∏", coprod = "∐", int = "∫", iint = "∬",
   iiint = "∭", oint = "∮", bigcup = "⋃", bigcap = "⋂", bigoplus = "⨁",
 }

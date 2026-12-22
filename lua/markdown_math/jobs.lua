@@ -2,6 +2,10 @@ local png = require("markdown_math.png")
 local Jobs = {}
 Jobs.__index = Jobs
 
+-- Visible images must stay pinned while jobs finish, even with a tiny LRU.
+-- Bound the active set separately for pathological single-line documents.
+local max_visible = 512
+
 function Jobs.new(opts, changed)
   return setmetatable({
     opts = opts, changed = changed, cache = {}, active = {}, wanted = {}, queue = {}, clock = 0,
@@ -29,7 +33,7 @@ end
 function Jobs:get(tex, block, fg)
   local key = self.opts.dpi .. (self.opts.bold and "b" or "n") .. fg .. (block and "B" or "I") .. tex
   if not self.wanted[key] then
-    if #self.queue >= self.opts.cache_size then
+    if #self.queue >= max_visible then
       return nil, "当前视口公式过多"
     end
     self.wanted[key] = true
@@ -80,7 +84,7 @@ function Jobs:finish()
       count = count + 1
     end
   end
-  local excess = vim.tbl_count(self.cache) - self.opts.cache_size
+  local excess = vim.tbl_count(self.cache) - math.max(self.opts.cache_size, #self.queue)
   if excess > 0 then
     local keys = vim.tbl_keys(self.cache)
     table.sort(keys, function(a, b) return self.cache[a].used < self.cache[b].used end)
