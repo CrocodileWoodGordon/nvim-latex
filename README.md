@@ -16,6 +16,20 @@ nvim -u tests/minimal.lua -i NONE -n tests/fixtures/math.md
 
 ## 接入 NvChad
 
+### 一条命令同步到本机
+
+本机仍使用本文示例接入前的原始配置时，在项目根目录运行以下命令。需要 Python 3，安装后使用插件无需 Python。
+
+```sh
+./scripts/install-nvchad.py
+```
+
+脚本读取 `XDG_CONFIG_HOME` 和 `NVIM_APPNAME`，默认目标为 `~/.config/nvim`。它先备份 `lua/plugins/render-markdown.lua`，再复制当前版本的 Lua 模块到 `local/nvim-latex` 并接入原渲染器。重启 Neovim 后打开 Markdown 即默认使用 `auto`，优先显示加粗的 288 DPI 公式图片，链路不可用时显示 Unicode。脚本不修改 tmux 或其他插件。
+
+更新时重新运行同一命令即可。内容一致时跳过写入，有其他定制或已有手动安装的插件目录时会停止，按下方步骤合并。回滚到接入前的状态时，将**首次安装**输出的 `backups/nvim-latex-…/render-markdown.lua` 复制回 `lua/plugins/render-markdown.lua` 并重启。回滚某次更新时，同一备份目录中的 `nvim-latex` 是更新前的插件副本。
+
+### 手动安装或合并定制配置
+
 1. **准备插件目录。** 已有本项目时，可直接将环境变量 `NVIM_MARKDOWN_MATH_DIR` 指向项目绝对路径。也可以从项目根目录只复制插件运行所需的 Lua 文件到默认位置，无需复制 Git 元数据。
 
    ```sh
@@ -176,7 +190,7 @@ done
 | 公式与安全用例 | 通过。标准样例恰好 7 式，覆盖嵌套、转义、金额、代码、元数据、异常命令、超时、失败和透明 PNG |
 | 无界面 Neovim | 通过。接入前后比较原插件的渲染标记，检查标题、代码、列表、表格、链接、各模式和开关、分屏、折叠、滚动、连续编辑、搜索、复制、撤销重做和保存字节 |
 | 图片协议与任务 | 通过。模拟成功、明确拒绝、错通道、错 ID、超时、迟到、tmux 包装和受阻。验证去重、取消、缓存命中及缓冲区独立偏好。Kitty 解析器与 PTY 测试通过 |
-| 完整 NvChad 副本 | 通过。临时 XDG 目录中复制原配置与 base46 缓存，设置 `NVIM_CP_OFFLINE=1` 和插件路径，检查首个及后续文档、开关与快捷键。原插件健康检查配置有效，保留原有 HTML、YAML 解析器缺失警告。移走扩展后原渲染可用 |
+| 完整 NvChad 副本 | 通过。在临时 XDG 目录中复制原配置、base46 缓存与 NvChad 已读通知状态，设置 `NVIM_CP_OFFLINE=1`，用同步脚本安装后按默认路径启动。首个及后续文档均为 `auto`，无界面下显示 7 个 Unicode 公式，Kitty 解析器确认 7 个图片位置。检查了开关、快捷键、备份、重复同步和失败回滚。原插件健康检查配置有效，保留原有 HTML、YAML 解析器缺失警告。移走扩展后原渲染可用 |
 | 真实 Kitty 窗口、交互式 SSH、SSH + tmux | **未验证**。当前环境限制套接字和网络，无法建立这些会话。上述自动化结果只覆盖程序与协议层 |
 
 ### 实际终端复验
